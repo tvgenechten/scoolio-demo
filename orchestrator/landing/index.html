@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Scoolio — live demo</title>
+    <meta
+      name="description"
+      content="Probeer Scoolio, het communicatieplatform tussen school, leerkrachten en ouders, in je eigen sandbox."
+    />
+    <script
+      src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+      async
+      defer
+    ></script>
+    <style>
+      :root {
+        --bg: #faf9fc;
+        --card: #ffffff;
+        --text: #1d1b26;
+        --muted: #5f5a70;
+        --border: #e4e1ec;
+        --primary: #6d3fd6;
+        --primary-text: #ffffff;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121017;
+          --card: #1b1823;
+          --text: #f2f0f7;
+          --muted: #a9a3ba;
+          --border: #2d2838;
+          --primary: #9a74f0;
+          --primary-text: #120d1f;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      main {
+        max-width: 64rem;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem 4rem;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      a {
+        color: inherit;
+      }
+      .back {
+        text-underline-offset: 4px;
+      }
+      .languages button {
+        font: inherit;
+        background: none;
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .languages button[aria-pressed='true'] {
+        background: var(--text);
+        color: var(--bg);
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 3.25rem);
+        line-height: 1.1;
+        margin: 2.5rem 0 1rem;
+      }
+      .lead {
+        font-size: 1.15rem;
+        color: var(--muted);
+        max-width: 44rem;
+      }
+      .stack {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0;
+        margin: 1.25rem 0 2.5rem;
+        list-style: none;
+      }
+      .stack li {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.15rem 0.7rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      h2 {
+        font-size: 1.25rem;
+        margin: 0 0 1rem;
+      }
+      .roles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+        gap: 1rem;
+      }
+      .role {
+        font: inherit;
+        text-align: left;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        padding: 1.25rem;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        min-height: 9rem;
+        transition:
+          border-color 0.15s,
+          transform 0.15s;
+      }
+      .role:hover,
+      .role:focus-visible {
+        border-color: var(--primary);
+        transform: translateY(-2px);
+      }
+      .role:disabled {
+        opacity: 0.6;
+        cursor: wait;
+        transform: none;
+      }
+      .role strong {
+        font-size: 1.1rem;
+      }
+      .role span {
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      .role em {
+        margin-top: auto;
+        font-style: normal;
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin-top: 1.5rem;
+      }
+      #status {
+        min-height: 1.5rem;
+        margin-top: 1rem;
+        font-weight: 600;
+      }
+      #challenge {
+        margin-top: 1.5rem;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .role {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="back" id="back" hidden></a>
+        <div class="languages" role="group" aria-label="Taal / Language">
+          <button type="button" data-lang="nl" aria-pressed="true">Nederlands</button>
+          <button type="button" data-lang="en" aria-pressed="false">English</button>
+        </div>
+      </header>
+
+      <h1 data-text="heading"></h1>
+      <p class="lead" data-text="lead"></p>
+      <ul class="stack" aria-label="Stack">
+        <li>.NET 10</li>
+        <li>Angular 22</li>
+        <li>PostgreSQL 18</li>
+        <li>RabbitMQ</li>
+        <li>SignalR</li>
+        <li>Docker</li>
+        <li>Stripe</li>
+        <li>LibreTranslate</li>
+      </ul>
+
+      <h2 data-text="choose"></h2>
+      <div class="roles">
+        <button type="button" class="role" data-role="parent">
+          <strong data-text="parent"></strong><span data-text="parentNote"></span
+          ><em data-text="start"></em>
+        </button>
+        <button type="button" class="role" data-role="teacher">
+          <strong data-text="teacher"></strong><span data-text="teacherNote"></span
+          ><em data-text="start"></em>
+        </button>
+        <button type="button" class="role" data-role="secretary">
+          <strong data-text="secretary"></strong><span data-text="secretaryNote"></span
+          ><em data-text="start"></em>
+        </button>
+        <button type="button" class="role" data-role="administrator">
+          <strong data-text="administrator"></strong><span data-text="administratorNote"></span
+          ><em data-text="start"></em>
+        </button>
+      </div>
+      <div id="challenge"></div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="note" data-text="note"></p>
+    </main>
+
+    <script>
+      // Filled in by the orchestrator: the portfolios a `ref` may lead back to.
+      const portfolios = __PORTFOLIOS__;
+      const texts = {
+        nl: {
+          heading: 'Probeer Scoolio, in je eigen school',
+          lead: 'Scoolio brengt school, leerkrachten en ouders samen: mededelingen, foto’s, berichten, oudercontacten, afwezigheden en een webshop. Kies een rol en je krijgt meteen een eigen school vol fictieve gegevens.',
+          choose: 'Bekijk Scoolio als…',
+          parent: 'Ouder',
+          parentNote:
+            "Lees mededelingen, bekijk foto's van de klas, boek een oudercontact en bestel in de webshop.",
+          teacher: 'Leerkracht',
+          teacherNote: "Deel foto's en video's, stuur mededelingen en zet oudercontacten open.",
+          secretary: 'Secretariaat',
+          secretaryNote: 'Behandel afwezigheden, beantwoord berichten en beheer de webshop.',
+          administrator: 'IT-beheerder',
+          administratorNote:
+            'Beheer accounts, personeel, leerlingen en de instellingen van de school.',
+          start: 'Start de demo →',
+          note: 'Je school blijft 60 minuten bestaan en wordt daarna volledig gewist. Alleen jij ziet ze. Vul geen echte persoonsgegevens in. Betalen in de webshop kan met testkaart 4242 4242 4242 4242.',
+          back: (label) => `← Terug naar ${label}`,
+          starting: 'Je school wordt klaargezet…',
+          full: (minutes) =>
+            `Alle demo's zijn bezet. Over ongeveer ${minutes} minuten is er weer plaats; we proberen het automatisch opnieuw.`,
+          failed: 'Dat lukte niet. Probeer het opnieuw.',
+          expired: 'Je vorige demo is afgelopen. Kies een rol om opnieuw te beginnen.',
+          challenge: 'Even geduld: we controleren nog dat je geen robot bent.',
+        },
+        en: {
+          heading: 'Try Scoolio, in a school of your own',
+          lead: 'Scoolio brings a school, its teachers and parents together: announcements, photos, messages, parent-teacher meetings, absences and a webshop. Pick a role and get your own school, filled with fictional data.',
+          choose: 'View Scoolio as…',
+          parent: 'Parent',
+          parentNote:
+            "Read announcements, see the class's photos, book a meeting and order in the webshop.",
+          teacher: 'Teacher',
+          teacherNote: 'Share photos and videos, send announcements and open meeting slots.',
+          secretary: 'Secretariat',
+          secretaryNote: 'Handle absences, answer messages and run the webshop.',
+          administrator: 'IT administrator',
+          administratorNote: "Manage accounts, staff, students and the school's settings.",
+          start: 'Start the demo →',
+          note: 'Your school exists for 60 minutes and is then erased completely. Only you can see it. Do not enter real personal data. Pay in the webshop with test card 4242 4242 4242 4242.',
+          back: (label) => `← Back to ${label}`,
+          starting: 'Setting up your school…',
+          full: (minutes) =>
+            `Every demo is taken. There will be room again in about ${minutes} minutes; we will try again automatically.`,
+          failed: 'That did not work. Please try again.',
+          expired: 'Your previous demo has ended. Pick a role to start again.',
+          challenge: 'One moment: we are still checking you are not a robot.',
+        },
+      };
+
+      const query = new URLSearchParams(location.search);
+      const ref = query.get('ref');
+      // Object.hasOwn: a ref is a key of the list, never `__proto__` or the like.
+      const portfolio = ref && Object.hasOwn(portfolios, ref) ? portfolios[ref] : null;
+      const stored = (() => {
+        try {
+          return localStorage.getItem('scoolio.demo.language');
+        } catch {
+          return null;
+        }
+      })();
+      let lang =
+        stored === 'nl' || stored === 'en'
+          ? stored
+          : navigator.language.startsWith('nl')
+            ? 'nl'
+            : 'en';
+      let token = null;
+      let busy = false;
+      const status = document.getElementById('status');
+
+      function render() {
+        document.documentElement.lang = lang;
+        for (const element of document.querySelectorAll('[data-text]')) {
+          element.textContent = texts[lang][element.dataset.text];
+        }
+        for (const button of document.querySelectorAll('[data-lang]')) {
+          button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
+        }
+        const back = document.getElementById('back');
+        if (portfolio) {
+          back.hidden = false;
+          back.href = portfolio.url;
+          back.textContent = texts[lang].back(portfolio.label);
+        }
+        if (query.has('expired') && !busy) status.textContent = texts[lang].expired;
+      }
+
+      function setBusy(value) {
+        busy = value;
+        for (const button of document.querySelectorAll('[data-role]')) button.disabled = value;
+      }
+
+      async function start(role) {
+        if (!token) {
+          status.textContent = texts[lang].challenge;
+          return;
+        }
+        setBusy(true);
+        status.textContent = texts[lang].starting;
+        try {
+          const response = await fetch('/start', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ role, lang, ref: portfolio ? ref : null, turnstile: token }),
+          });
+          const body = await response.json();
+          if (response.ok) {
+            location.assign(body.url);
+            return;
+          }
+          status.textContent =
+            response.status === 503 ? texts[lang].full(body.retryMinutes) : texts[lang].failed;
+          if (response.status === 503) setTimeout(() => start(role), 60_000);
+        } catch {
+          status.textContent = texts[lang].failed;
+        }
+        // A challenge's answer is good for one try.
+        token = null;
+        window.turnstile?.reset();
+        setBusy(false);
+      }
+
+      for (const button of document.querySelectorAll('[data-lang]')) {
+        button.addEventListener('click', () => {
+          lang = button.dataset.lang;
+          try {
+            localStorage.setItem('scoolio.demo.language', lang);
+          } catch {}
+          render();
+        });
+      }
+      for (const button of document.querySelectorAll('[data-role]')) {
+        button.addEventListener('click', () => start(button.dataset.role));
+      }
+
+      window.addEventListener('load', () => {
+        window.turnstile?.render('#challenge', {
+          sitekey: '__TURNSTILE_SITEKEY__',
+          appearance: 'interaction-only',
+          callback: (value) => (token = value),
+          'expired-callback': () => (token = null),
+        });
+      });
+      render();
+    </script>
+  </body>
+</html>

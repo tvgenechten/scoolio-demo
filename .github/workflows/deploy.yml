@@ -1,0 +1,177 @@
+name: deploy
+
+# Tests the orchestrator on every change, and on main builds the images and puts them on the
+# public demo server (README.md): the orchestrator, the shared translator and the tunnel. The
+# sandboxes themselves are started by the orchestrator, from the images built here out of the
+# scoolio submodule. A deploy restarts the orchestrator, which ends the visits in progress, so it
+# runs one at a time.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      # The submodule is Scoolio's private repository: SCOOLIO_TOKEN may read it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          token: ${{ secrets.SCOOLIO_TOKEN }}
+
+      - name: Test
+        working-directory: orchestrator
+        run: npm ci && npm run typecheck && npm run format:check && npm test
+
+  images:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    # By digest: what was built here is exactly what the deploy pulls.
+    outputs:
+      orchestrator: ${{ steps.meta.outputs.prefix }}/orchestrator@${{ steps.orchestrator.outputs.digest }}
+      api: ${{ steps.meta.outputs.prefix }}/api@${{ steps.api.outputs.digest }}
+      web: ${{ steps.meta.outputs.prefix }}/web@${{ steps.web.outputs.digest }}
+      transcoder: ${{ steps.meta.outputs.prefix }}/transcoder@${{ steps.transcoder.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          token: ${{ secrets.SCOOLIO_TOKEN }}
+
+      - id: meta
+        run: |
+          set -euo pipefail
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: orchestrator
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: orchestrator/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.prefix }}/orchestrator:${{ steps.meta.outputs.tag }}
+
+      # These three hold Scoolio's own code: their packages stay private (README.md).
+      - id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: scoolio/backend
+          push: true
+          tags: ${{ steps.meta.outputs.prefix }}/api:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - id: transcoder
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: scoolio/backend
+          target: transcoder
+          push: true
+          tags: ${{ steps.meta.outputs.prefix }}/transcoder:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=transcoder
+          cache-to: type=gha,scope=transcoder,mode=max
+
+      - id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: scoolio/frontend
+          push: true
+          tags: ${{ steps.meta.outputs.prefix }}/web:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+  deploy:
+    needs: images
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: demo
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Reach the demo server
+        env:
+          DEMO_HOST: ${{ secrets.DEMO_HOST }}
+          DEMO_SSH_KEY: ${{ secrets.DEMO_SSH_KEY }}
+          DEMO_KNOWN_HOSTS: ${{ secrets.DEMO_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEMO_SSH_KEY" > ~/.ssh/demo && chmod 600 ~/.ssh/demo
+          printf '%s\n' "$DEMO_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host demo\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/demo\n' "$DEMO_HOST" > ~/.ssh/config
+
+      # The server needs compose.yml alone: the sandbox's compose file is in the orchestrator's image.
+      - name: Copy the server's files
+        run: ssh demo 'mkdir -p /opt/app/demo' && rsync -az -e ssh compose.yml demo:/opt/app/demo/
+
+      # Over stdin, so no secret is ever an argument that shows in `ps` on the server.
+      - name: Write the server's settings
+        env:
+          ORCHESTRATOR_IMAGE: ${{ needs.images.outputs.orchestrator }}
+          API_IMAGE: ${{ needs.images.outputs.api }}
+          WEB_IMAGE: ${{ needs.images.outputs.web }}
+          TRANSCODER_IMAGE: ${{ needs.images.outputs.transcoder }}
+          TURNSTILE_SITEKEY: ${{ vars.DEMO_TURNSTILE_SITEKEY }}
+          DEMO_REFS: ${{ vars.DEMO_REFS }}
+          TURNSTILE_SECRET: ${{ secrets.DEMO_TURNSTILE_SECRET }}
+          STRIPE_TEST_KEY: ${{ secrets.DEMO_STRIPE_TEST_KEY }}
+          CLOUDFLARED_TOKEN: ${{ secrets.DEMO_CLOUDFLARED_TOKEN }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'LANDING_HOST=scoolio-demo.tiboit.org\n'
+            printf 'SLOT_HOST_TEMPLATE=scoolio-demo-s{n}.tiboit.org\n'
+            printf 'ORCHESTRATOR_IMAGE=%s\n' "$ORCHESTRATOR_IMAGE"
+            printf 'API_IMAGE=%s\n' "$API_IMAGE"
+            printf 'WEB_IMAGE=%s\n' "$WEB_IMAGE"
+            printf 'TRANSCODER_IMAGE=%s\n' "$TRANSCODER_IMAGE"
+            printf 'TURNSTILE_SITEKEY=%s\n' "$TURNSTILE_SITEKEY"
+            printf "DEMO_REFS='%s'\n" "${DEMO_REFS:-}"
+            printf 'TURNSTILE_SECRET=%s\n' "$TURNSTILE_SECRET"
+            printf 'STRIPE_TEST_KEY=%s\n' "${STRIPE_TEST_KEY:-}"
+            printf 'CLOUDFLARED_TOKEN=%s\n' "$CLOUDFLARED_TOKEN"
+          } | ssh demo 'umask 077 && cat > /opt/app/demo/.env'
+
+      # The token over stdin too, into a throwaway config: the server keeps no registry login.
+      - name: Pull and start
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2029 # GHCR_USER is meant to expand on the runner.
+          printf '%s' "$GHCR_TOKEN" | ssh demo "set -eu
+            export DOCKER_CONFIG=\$(mktemp -d)
+            trap 'rm -rf \"\$DOCKER_CONFIG\"' EXIT
+            docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null
+            cd /opt/app/demo
+            set -a && . ./.env && set +a
+            docker pull -q \"\$API_IMAGE\" && docker pull -q \"\$WEB_IMAGE\" && docker pull -q \"\$TRANSCODER_IMAGE\"
+            docker compose -f compose.yml pull -q
+            docker compose -f compose.yml up -d --wait --remove-orphans"

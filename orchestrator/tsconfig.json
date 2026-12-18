@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "nodenext",
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noEmit": true,
+    // Node runs the TypeScript as it is, by stripping its types, and needs the extension.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "**/*.ts",
+    "../scoolio/e2e/fake-auth0/fake-auth0.ts",
+    "../scoolio/e2e/fake-auth0/tokens.ts"
+  ]
+}

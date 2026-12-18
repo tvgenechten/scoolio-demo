@@ -1,0 +1,6 @@
+# Only what orchestrator/Dockerfile copies: the submodule is the whole of Scoolio.
+*
+!scoolio/e2e/fake-auth0/
+!sandbox/
+!orchestrator/
+orchestrator/node_modules/

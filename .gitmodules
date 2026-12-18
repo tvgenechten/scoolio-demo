@@ -1,0 +1,4 @@
+[submodule "scoolio"]
+	path = scoolio
+	url = https://github.com/tvgenechten/SWE2627-School03.git
+	branch = demo

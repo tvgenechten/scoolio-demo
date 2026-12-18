@@ -1,0 +1,177 @@
+# One visitor's sandbox of the public demo (ADR-0048): a whole Scoolio with its own database,
+# stores and broker, started by the orchestrator as compose project demo-s<slot> and removed with
+# `down -v` when the visitor's time is up. Derived from scoolio/e2e/docker-compose.yml, which is the same
+# throwaway shape.
+#
+# Every key below is made by the orchestrator for this sandbox alone and thrown away with it:
+# nothing here is a secret that outlives the sandbox, except the Stripe sandbox key, which can
+# only ever be a test key (the orchestrator refuses to start with any other).
+#
+# Only web joins demo-edge, where the orchestrator reaches it; only api joins demo-shared, where
+# the shared translator is. Everything else stays on this project's own network.
+
+x-api-environment: &api-environment
+  ASPNETCORE_ENVIRONMENT: Demo
+  Seed__Enabled: 'true'
+  ASPNETCORE_HTTP_PORTS: '8080'
+  ConnectionStrings__Default: Host=db;Database=scoolio;Username=scoolio;Password=${DB_PASSWORD:?}
+  MediaStorage__ServiceUrl: http://storage:8333
+  MediaStorage__BucketName: photos
+  MediaStorage__AccessKey: scoolio
+  MediaStorage__SecretKey: ${STORAGE_SECRET:?}
+  MediaStorage__EncryptionKey: ${MEDIA_KEY:?}
+  CertificateStorage__ServiceUrl: http://certificate-storage:8333
+  CertificateStorage__BucketName: certificates
+  CertificateStorage__AccessKey: scoolio
+  CertificateStorage__SecretKey: ${STORAGE_SECRET:?}
+  CertificateStorage__EncryptionKey: ${CERTIFICATE_KEY:?}
+  RabbitMQ__Host: rabbitmq
+  RabbitMQ__Port: '5672'
+  RabbitMQ__Username: scoolio
+  RabbitMQ__Password: ${BROKER_PASSWORD:?}
+  # The visitor's tokens, signed by the orchestrator's identity provider for this slot.
+  Authentication__TestIssuer__SigningKey: ${SIGNING_KEY:?}
+  Mail__FrontendOrigin: ${SLOT_ORIGIN:?}
+  Mail__From: school@school.example
+  # Empty: nothing is ever sent from a demo.
+  Mail__SmtpHost: ''
+  Stripe__SecretKey: ${STRIPE_TEST_KEY:-}
+  Stripe__FrontendOrigin: ${SLOT_ORIGIN:?}
+  WebPush__Subject: mailto:administrator@school.example
+  Translation__ServiceUrl: http://libretranslate:5000
+  Auth0__ManagementClientId: ''
+  Auth0__Connection: ''
+  # So one video cannot fill the demo server's disk (ADR-0048).
+  Uploads__MaxVideoBytes: '200000000'
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: scoolio
+      POSTGRES_USER: scoolio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 256m
+    pids_limit: 200
+
+  storage: &storage
+    image: chrislusf/seaweedfs:4.57
+    command: ['server', '-dir=/data', '-s3', '-volume.max=30', '-master.volumeSizeLimitMB=256']
+    # Anonymous, so `down -v` takes the visitor's photos with the sandbox.
+    volumes:
+      - /data
+    environment:
+      AWS_ACCESS_KEY_ID: scoolio
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:?}
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8333/healthz']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 192m
+    pids_limit: 200
+
+  certificate-storage: *storage
+
+  rabbitmq:
+    image: rabbitmq:4.4.0-alpine
+    hostname: rabbitmq
+    user: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: scoolio
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:?}
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 192m
+    pids_limit: 200
+
+  api:
+    image: ${API_IMAGE:?}
+    environment: *api-environment
+    networks: [default, demo-shared]
+    mem_limit: 512m
+    pids_limit: 400
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      certificate-storage:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  photo-worker:
+    image: ${API_IMAGE:?}
+    entrypoint: ['/app/photo-worker/Scoolio.PhotoWorker']
+    healthcheck:
+      disable: true
+    environment: *api-environment
+    cpus: 1
+    mem_limit: 768m
+    pids_limit: 200
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  transcoder:
+    image: ${TRANSCODER_IMAGE:?}
+    environment:
+      <<: *api-environment
+      Transcoder__Threads: '1'
+    # A demo video is at most 200 MB, so one CPU per queue is enough.
+    cpus: 2
+    mem_limit: 1024m
+    pids_limit: 200
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  web:
+    image: ${WEB_IMAGE:?}
+    networks: [default, demo-edge]
+    environment:
+      API_BASE_URL: /api
+      APP_ENV: demo
+      APP_VERSION: demo
+      DEMO_MODE: 'true'
+      # The orchestrator answers the provider's paths on the sandbox's own host.
+      AUTH0_DOMAIN: ${SLOT_HOST:?}
+      AUTH0_CLIENT_ID: scoolio-demo
+      AUTH0_AUDIENCE: https://scoolio-load-tests.example/api
+      SCHOOL_NAME: Basisschool De Demo
+      SCHOOL_ADDRESS: Voorbeeldstraat 1, 2000 Antwerpen
+      PRIVACY_CONTACT: privacy@school.example
+    mem_limit: 64m
+    pids_limit: 100
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  demo-edge:
+    external: true
+  demo-shared:
+    external: true

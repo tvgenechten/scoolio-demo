@@ -1,0 +1,30 @@
+# The demo server on a laptop, to try it end to end (README.md, "Run it locally"): two slots,
+# Cloudflare's always-passing test keys for Turnstile, and HTTPS on 127.0.0.1:443 with a
+# self-signed certificate for *.localhost, made by the README's openssl line.
+# `docker compose -f compose.yml -f local.compose.yml up -d`
+
+services:
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    environment:
+      LANDING_HOST: scoolio-demo.localhost
+      SLOT_HOST_TEMPLATE: scoolio-demo-s{n}.localhost
+      PORT: '8443'
+      MAX_SLOTS: '2'
+      WARM_SLOTS: '1'
+      TURNSTILE_SITEKEY: 1x00000000000000000000AA
+      TURNSTILE_SECRET: 1x0000000000000000000000000000000AA
+      TLS_CERT: /certs/cert.pem
+      TLS_KEY: /certs/key.pem
+      DEMO_REFS: '{"tibo": {"url": "https://github.com/tvgenechten", "label": "Tibo"}}'
+    volumes:
+      - ./.certs:/certs:ro
+    ports:
+      - '127.0.0.1:443:8443'
+    healthcheck:
+      disable: true
+
+  cloudflared:
+    profiles: [tunnel]

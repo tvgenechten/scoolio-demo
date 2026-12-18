@@ -1,0 +1,63 @@
+# The demo server (ADR-0048): the orchestrator, which starts a sandbox per visitor from
+# sandbox/compose.yml, the translator every sandbox shares, and the tunnel Cloudflare reaches it
+# through. No port is published: cloudflared is the only way in. README.md has the setup.
+
+name: scoolio-demo
+
+services:
+  orchestrator:
+    image: ${ORCHESTRATOR_IMAGE:?}
+    restart: unless-stopped
+    environment:
+      LANDING_HOST: ${LANDING_HOST:?}
+      SLOT_HOST_TEMPLATE: ${SLOT_HOST_TEMPLATE:?}
+      SCHEME: ${SCHEME:-https}
+      MAX_SLOTS: ${MAX_SLOTS:-10}
+      WARM_SLOTS: ${WARM_SLOTS:-2}
+      TTL_MINUTES: ${TTL_MINUTES:-60}
+      IDLE_MINUTES: ${IDLE_MINUTES:-20}
+      TURNSTILE_SITEKEY: ${TURNSTILE_SITEKEY:?}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?}
+      STRIPE_TEST_KEY: ${STRIPE_TEST_KEY:-}
+      DEMO_REFS: ${DEMO_REFS:-}
+      # The images every sandbox runs; the orchestrator hands them to compose.
+      API_IMAGE: ${API_IMAGE:?}
+      WEB_IMAGE: ${WEB_IMAGE:?}
+      TRANSCODER_IMAGE: ${TRANSCODER_IMAGE:?}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [demo-edge]
+    mem_limit: 256m
+
+  # Shared by every sandbox's API: it keeps no text, only its language models (ADR-0042).
+  libretranslate:
+    image: libretranslate/libretranslate:v1.10.0
+    restart: unless-stopped
+    environment:
+      # One worker: each holds its own copy of every model it used (ADR-0042).
+      LT_THREADS: '1'
+    volumes:
+      - translatormodels:/home/libretranslate/.local
+    networks: [demo-shared]
+    mem_limit: 3072m
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0
+    restart: unless-stopped
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?}
+    networks: [demo-edge]
+    depends_on:
+      orchestrator:
+        condition: service_healthy
+
+networks:
+  # Named as they are, since every sandbox joins them from its own compose project.
+  demo-edge:
+    name: demo-edge
+  demo-shared:
+    name: demo-shared
+
+volumes:
+  translatormodels:

@@ -1,0 +1,17 @@
+{
+  "name": "scoolio-demo-orchestrator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node main.ts",
+    "test": "node --test *.test.ts",
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check ."
+  },
+  "packageManager": "npm@11.20.0",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "prettier": "^3.10.2",
+    "typescript": "~7.0.2"
+  }
+}
